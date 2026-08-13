@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Candy Crush Mini</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: Arial, sans-serif;
+  background: linear-gradient(135deg, #ff4d8d, #8e44ad);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  color: white;
+}
+
+.game {
+  width: min(95vw, 500px);
+  text-align: center;
+}
+
+h1 {
+  margin: 10px 0 15px;
+  font-size: 38px;
+  text-shadow: 0 3px 5px rgba(0,0,0,.3);
+}
+
+.info {
+  display: flex;
+  justify-content: space-between;
+  background: rgba(255,255,255,.2);
+  padding: 12px 18px;
+  border-radius: 12px;
+  margin-bottom: 12px;
+  font-size: 19px;
+  font-weight: bold;
+}
+
+#board {
+  width: 100%;
+  aspect-ratio: 1;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 5px;
+  padding: 6px;
+  background: rgba(0,0,0,.25);
+  border-radius: 15px;
+}
+
+.candy {
+  border: 0;
+  border-radius: 12px;
+  cursor: pointer;
+  box-shadow:
+    inset 0 3px 5px rgba(255,255,255,.45),
+    0 2px 4px rgba(0,0,0,.3);
+  transition: .15s;
+}
+
+.candy:hover {
+  transform: scale(.9);
+}
+
+.selected {
+  transform: scale(.78);
+  outline: 4px solid white;
+}
+
+.red { background: #ff3b30; }
+.blue { background: #007aff; }
+.green { background: #34c759; }
+.yellow { background: #ffcc00; }
+.purple { background: #af52de; }
+.orange { background: #ff9500; }
+
+button#restart {
+  margin-top: 18px;
+  padding: 12px 25px;
+  border: 0;
+  border-radius: 10px;
+  background: white;
+  color: #e8437b;
+  font-size: 18px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button#restart:hover {
+  background: #ffe5ef;
+}
+
+#message {
+  min-height: 22px;
+  font-weight: bold;
+}
+
+@media (max-width: 400px) {
+  h1 {
+    font-size: 30px;
+  }
+
+  #board {
+    gap: 3px;
+    padding: 4px;
+  }
+
+  .candy {
+    border-radius: 8px;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<div class="game">
+
+  <h1>🍬 Candy Crush</h1>
+
+  <div class="info">
+    <span>⭐ Score: <span id="score">0</span></span>
+    <span>🎯 Moves: <span id="moves">30</span></span>
+  </div>
+
+  <div id="board"></div>
+
+  <button id="restart">🔄 Restart</button>
+
+  <p id="message">Match 3 or more candies!</p>
+
+</div>
+
+<script>
+const SIZE = 8;
+
+const COLORS = [
+  "red",
+  "blue",
+  "green",
+  "yellow",
+  "purple",
+  "orange"
+];
+
+let board = [];
+let score = 0;
+let moves = 30;
+let selected = null;
+let busy = false;
+
+const boardElement = document.getElementById("board");
+const scoreElement = document.getElementById("score");
+const movesElement = document.getElementById("moves");
+const messageElement = document.getElementById("message");
+const restartButton = document.getElementById("restart");
+
+
+/* -------------------------
+   RANDOM CANDY
+------------------------- */
+
+function randomCandy() {
+  return COLORS[Math.floor(Math.random() * COLORS.length)];
+}
+
+
+/* -------------------------
+   CREATE BOARD
+------------------------- */
+
+function createBoard() {
+
+  board = [];
+
+  for (let row = 0; row < SIZE; row++) {
+
+    board[row] = [];
+
+    for (let col = 0; col < SIZE; col++) {
+
+      let candy;
+
+      do {
+        candy = randomCandy();
+      } while (
+        col >= 2 &&
+        board[row][col - 1] === candy &&
+        board[row][col - 2] === candy
+      );
+
+      board[row][col] = candy;
+    }
+  }
+}
+
+
+/* -------------------------
+   DRAW BOARD
+------------------------- */
+
+function drawBoard() {
+
+  boardElement.innerHTML = "";
+
+  for (let row = 0; row < SIZE; row++) {
+
+    for (let col = 0; col < SIZE; col++) {
+
+      const candy = document.createElement("button");
+
+      candy.className =
+        "candy " + board[row][col];
+
+      if (
+        selected &&
+        selected.row === row &&
+        selected.col === col
+      ) {
+        candy.classList.add("selected");
+      }
+
+      candy.onclick = () => {
+        selectCandy(row, col);
+      };
+
+      boardElement.appendChild(candy);
+    }
+  }
+
+  scoreElement.textContent = score;
+  movesElement.textContent = moves;
+}
+
+
+/* -------------------------
+   SELECT CANDY
+------------------------- */
+
+function selectCandy(row, col) {
+
+  if (busy || moves <= 0) return;
+
+  if (!selected) {
+
+    selected = {
+      row: row,
+      col: col
+    };
+
+    drawBoard();
+    return;
+  }
+
+  if (
+    selected.row === row &&
+    selected.col === col
+  ) {
+
+    selected = null;
+    drawBoard();
+    return;
+  }
+
+  const distance =
+    Math.abs(selected.row - row) +
+    Math.abs(selected.col - col);
+
+  if (distance !== 1) {
+
+    selected = {
+      row: row,
+      col: col
+    };
+
+    drawBoard();
+    return;
+  }
+
+  const first = {
+    row: selected.row,
+    col: selected.col
+  };
+
+  const second = {
+    row: row,
+    col: col
+  };
+
+  selected = null;
+
+  swap(
+    first.row,
+    first.col,
+    second.row,
+    second.col
+  );
+
+  moves--;
+  busy = true;
+
+  drawBoard();
+
+  const matches = findMatches();
+
+  if (matches.length === 0) {
+
+    setTimeout(() => {
+
+      swap(
+        first.row,
+        first.col,
+        second.row,
+        second.col
+      );
+
+      moves++;
+      busy = false;
+
+      messageElement.textContent =
+        "No match! Try again.";
+
+      drawBoard();
+
+    }, 300);
+
+  } else {
+
+    removeMatches();
+  }
+}
+
+
+/* -------------------------
+   SWAP CANDIES
+------------------------- */
+
+function swap(row1, col1, row2, col2) {
+
+  const temp = board[row1][col1];
+
+  board[row1][col1] =
+    board[row2][col2];
+
+  board[row2][col2] = temp;
+}
+
+
+/* -------------------------
+   FIND MATCHES
+------------------------- */
+
+function findMatches() {
+
+  const matches = new Set();
+
+
+  // Horizontal
+
+  for (let row = 0; row < SIZE; row++) {
+
+    let start = 0;
+
+    for (let col = 1; col <= SIZE; col++) {
+
+      if (
+        col < SIZE &&
+        board[row][col] === board[row][start]
+      ) {
+        continue;
+      }
+
+      const length = col - start;
+
+      if (length >= 3) {
+
+        for (let i = start; i < col; i++) {
+
+          matches.add(
+            row + "," + i
+          );
+        }
+      }
+
+      start = col;
+    }
+  }
+
+
+  // Vertical
+
+  for (let col = 0; col < SIZE; col++) {
+
+    let start = 0;
+
+    for (let row = 1; row <= SIZE; row++) {
+
+      if (
+        row < SIZE &&
+        board[row][col] === board[start][col]
+      ) {
+        continue;
+      }
+
+      const length = row - start;
+
+      if (length >= 3) {
+
+        for (let i = start; i < row; i++) {
+
+          matches.add(
+            i + "," + col
+          );
+        }
+      }
+
+      start = row;
+    }
+  }
+
+
+  return [...matches].map(item => {
+
+    const parts = item
+      .split(",")
+      .map(Number);
+
+    return {
+      row: parts[0],
+      col: parts[1]
+    };
+  });
+}
+
+
+/* -------------------------
+   REMOVE MATCHES
+------------------------- */
+
+function removeMatches() {
+
+  const matches = findMatches();
+
+  if (matches.length === 0) {
+
+    busy = false;
+
+    if (moves <= 0) {
+
+      messageElement.textContent =
+        "🎉 Game Over! Score: " + score;
+
+    } else {
+
+      messageElement.textContent =
+        "Make your next move!";
+    }
+
+    drawBoard();
+    return;
+  }
+
+
+  score += matches.length * 10;
+
+
+  matches.forEach(item => {
+
+    board[item.row][item.col] = null;
+
+  });
+
+
+  drawBoard();
+
+
+  setTimeout(() => {
+
+    dropCandies();
+
+    fillEmpty();
+
+    drawBoard();
+
+    setTimeout(removeMatches, 250);
+
+  }, 250);
+}
+
+
+/* -------------------------
+   DROP CANDIES
+------------------------- */
+
+function dropCandies() {
+
+  for (let col = 0; col < SIZE; col++) {
+
+    let emptyRow = SIZE - 1;
+
+    for (
+      let row = SIZE - 1;
+      row >= 0;
+      row--
+    ) {
+
+      if (board[row][col] !== null) {
+
+        board[emptyRow][col] =
+          board[row][col];
+
+        if (emptyRow !== row) {
+
+          board[row][col] = null;
+        }
+
+        emptyRow--;
+      }
+    }
+  }
+}
+
+
+/* -------------------------
+   FILL EMPTY SPACES
+------------------------- */
+
+function fillEmpty() {
+
+  for (let row = 0; row < SIZE; row++) {
+
+    for (let col = 0; col < SIZE; col++) {
+
+      if (board[row][col] === null) {
+
+        board[row][col] =
+          randomCandy();
+      }
+    }
+  }
+}
+
+
+/* -------------------------
+   RESTART GAME
+------------------------- */
+
+function restartGame() {
+
+  score = 0;
+  moves = 30;
+  selected = null;
+  busy = false;
+
+  messageElement.textContent =
+    "Match 3 or more candies!";
+
+  createBoard();
+  drawBoard();
+}
+
+
+restartButton.onclick = restartGame;
+
+restartGame();
+
+</script>
+
+</body>
+</html>
